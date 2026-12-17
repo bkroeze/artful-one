@@ -14,6 +14,8 @@ nix develop
 
 This will provide you with a shell that has Python, Node.js, bun, and all the project dependencies available.
 
+To preview an article photo and check its AVIF variants and PNG fallback without production access, see [Disposable staging for article photos](docs/local-photo-staging.md).
+
 ## Deployment
 
 The default `Dockerfile` targets Single Server. It runs `bin/singleserver-entrypoint.sh`, expects persistent public media at `/storage/media` and private temporary sketch media at `/storage/sketchy-media`, and serves Gunicorn on `PORT` (default `8001`). See `docs/singleserver-deployment.md`.
