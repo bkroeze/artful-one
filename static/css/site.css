@@ -296,19 +296,19 @@ html.swiss-site {
 }
 
 .swiss-site .pusher {
-  background: var(--color-paper) !important;
+  background: var(--color-paper) url("img/paper-grain.png") repeat !important;
   color: var(--color-ink);
   font-family: var(--font-body);
   min-height: 100vh;
 }
 
+@media (forced-colors: active) {
+  .swiss-site .pusher {
+    background-image: none !important;
+  }
+}
+
 .swiss-site .swiss-canvas {
-  background-image: linear-gradient(
-    90deg,
-    transparent calc(100% - 1px),
-    var(--color-grid) 1px
-  );
-  background-size: 25% 100%;
   box-sizing: border-box;
   margin: 0 auto;
   max-width: var(--site-width);
@@ -1765,10 +1765,6 @@ body .entry h3 {
 }
 
 @media (max-width: 48rem) {
-  .swiss-site .swiss-canvas {
-    background-image: none;
-  }
-
   .swiss-site:not(.swiss-home) #primary.site-content::before {
     margin-bottom: var(--space-4);
   }
