@@ -104,24 +104,19 @@ def test_art_landing_only_lists_visible_sketches_by_default(client):
 @pytest.mark.django_db
 def test_art_landing_only_lists_non_draft_animations(client):
     visible_animation = Animation.objects.get(slug="scorpion")
-    draft_animation = Animation.objects.create(
-        name="Private Animation",
-        slug="private-animation",
-        is_draft=True,
-    )
+    draft_animation = Animation.objects.get(slug="blood-lotus")
+    draft_animation.is_draft = True
+    draft_animation.save()
+    assert draft_animation.has_template()
 
     response = client.get("/art/")
 
     assert response.status_code == 200
-    assert set(response.context["animations"]) == {
-        visible_animation,
-        Animation.objects.get(slug="blood-lotus"),
-    }
+    assert list(response.context["animations"]) == [visible_animation]
     content = response.content.decode()
     assert "Scorpion" in content
     assert "/animations/scorpion" in content
-    assert "Private Animation" not in content
-    assert draft_animation.is_draft is True
+    assert "Blood Lotus" not in content
 
 
 @pytest.mark.django_db
@@ -148,13 +143,12 @@ def test_art_landing_only_lists_animations_with_templates(client):
 
 @pytest.mark.django_db
 def test_animation_detail_404s_for_draft_animation(client):
-    Animation.objects.create(
-        name="Private Animation",
-        slug="private-animation",
-        is_draft=True,
-    )
+    animation = Animation.objects.get(slug="blood-lotus")
+    animation.is_draft = True
+    animation.save()
+    assert animation.has_template()
 
-    response = client.get("/animations/private-animation")
+    response = client.get("/animations/blood-lotus")
 
     assert response.status_code == 404
 

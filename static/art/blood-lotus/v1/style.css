@@ -792,3 +792,10 @@ body:has(dialog[open]) {
     font-size: 10px;
   }
 }
+
+@media (pointer: coarse) {
+  #lotus {
+    inset-inline: 20px;
+    width: calc(100% - 40px);
+  }
+}

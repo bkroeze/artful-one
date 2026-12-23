@@ -15,6 +15,24 @@ const state = {
   distance: 8.5,
 };
 let saveRequested = false;
+let stopRendering = () => {};
+
+function failGraphics(error) {
+  stopRendering();
+  loading.hidden = false;
+  loading.textContent = error.message.includes("WebGL 2")
+    ? error.message
+    : "The animation could not start. Please reload or try another browser.";
+  $("runtime").textContent = "UNABLE TO RUN";
+  document.querySelectorAll(".controls button, .controls input").forEach((control) => {
+    control.disabled = true;
+  });
+  canvas.setAttribute("aria-disabled", "true");
+  canvas.tabIndex = -1;
+  canvas.style.pointerEvents = "none";
+  canvas.blur();
+  console.error(error);
+}
 
 function shaderProgram(gl, vertex, fragment) {
   const shaders = [
@@ -315,21 +333,27 @@ function controls() {
 
 function sourceViewer() {
   const dialog = $("source-dialog");
+  let selection = 0;
+  dialog.addEventListener("close", () => {
+    if (!dialog.open) selection++;
+  });
   async function openSource(tests) {
-    dialog.showModal();
+    const current = ++selection;
+    $("source-title").textContent = tests ? "The invariants." : "Inside the bloom.";
+    $("source-code").textContent = "Loading source…";
+    if (!dialog.open) dialog.showModal();
     try {
       const response = await fetch(document.body.dataset.sourceUrl);
       if (!response.ok)
         throw new Error(`Source request failed (${response.status})`);
       const text = await response.text();
+      if (current !== selection) return;
       $("source-code").textContent = tests
         ? text.slice(text.indexOf('test "breathing'))
         : text;
-      $("source-title").textContent = tests
-        ? "The invariants."
-        : "Inside the bloom.";
     } catch (error) {
-      $("source-code").textContent = "The source is unavailable. Please try again later.";
+      if (current === selection)
+        $("source-code").textContent = "The source is unavailable. Please try again later.";
     }
   }
   $("source-open").addEventListener("click", () => openSource(false));
@@ -487,7 +511,13 @@ async function start() {
     disposed = false;
   let geometryTime = NaN,
     geometryBloom = NaN,
-    geometryPalette = -1;
+    geometryPalette = -1,
+    lastFrame = "";
+  stopRendering = () => {
+    disposed = true;
+    cancelAnimationFrame(request);
+    resizeObserver.disconnect();
+  };
   function texture(unit, t) {
     gl.activeTexture(gl.TEXTURE0 + unit);
     gl.bindTexture(gl.TEXTURE_2D, t);
@@ -497,6 +527,13 @@ async function start() {
       const elapsed = Math.min((now - last) / 1000, 0.05);
       last = now;
       if (!state.paused) state.time += elapsed * state.speed;
+      const frame = [state.time, state.bloom, state.palette, state.glow,
+        state.azimuth, state.elevation, state.distance].join(",");
+      if (!dirty && !saveRequested && frame === lastFrame) {
+        if (!disposed && !document.hidden) request = requestAnimationFrame(draw);
+        return;
+      }
+      lastFrame = frame;
       if (dirty) {
         dirty = false;
         pixelRatio = Math.min(devicePixelRatio || 1, 2);
@@ -612,25 +649,18 @@ async function start() {
       }
       if (!disposed && !document.hidden) request = requestAnimationFrame(draw);
     } catch (error) {
-      fail(error);
+      failGraphics(error);
     }
-  }
-  function fail(error) {
-    cancelAnimationFrame(request);
-    loading.hidden = false;
-    loading.textContent = "The animation could not start. Please reload or try another browser.";
-    $("runtime").textContent = "RENDER ERROR";
-    console.error(error);
   }
   canvas.addEventListener("webglcontextlost", (event) => {
     event.preventDefault();
-    disposed = true;
-    fail(new Error("Graphics context lost. Reload to regrow the lotus."));
+    failGraphics(new Error("Graphics context lost. Reload to regrow the lotus."));
   });
   document.addEventListener("visibilitychange", () => {
     cancelAnimationFrame(request);
     if (!document.hidden && !disposed) {
       last = performance.now();
+      lastFrame = "";
       request = requestAnimationFrame(draw);
     }
   });
@@ -648,13 +678,4 @@ async function start() {
   request = requestAnimationFrame(draw);
 }
 sourceViewer();
-start().catch((error) => {
-  loading.hidden = false;
-  loading.textContent = error.message.includes("WebGL 2")
-    ? error.message
-    : "The animation could not start. Please reload or try another browser.";
-  $("runtime").textContent = "UNABLE TO START";
-  for (const button of document.querySelectorAll(".controls button"))
-    button.disabled = true;
-  console.error(error);
-});
+start().catch(failGraphics);
