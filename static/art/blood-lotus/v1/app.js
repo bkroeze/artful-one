@@ -4,6 +4,7 @@ const $ = (id) => document.getElementById(id);
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const themes = ["neon", "blood", "moon", "jade"];
 const state = {
+  flower: 0,
   time: 2.3,
   bloom: 0.86,
   speed: 1,
@@ -33,6 +34,7 @@ function failGraphics(error) {
   canvas.blur();
   console.error(error);
 }
+
 
 function shaderProgram(gl, vertex, fragment) {
   const shaders = [
@@ -73,6 +75,7 @@ layout(location=1) in vec3 aNormal;
 layout(location=2) in vec4 aColor;
 uniform mat4 uMatrix;
 uniform float uReflection;
+uniform ivec3 uGrid;
 uniform vec2 uShift;
 out vec3 normal;
 out vec3 world;
@@ -83,7 +86,10 @@ void main(){
   p.y=mix(p.y,-p.y-1.28,uReflection);
   normal=aNormal*vec3(1.,mix(1.,-1.,uReflection),1.);
   world=p; color=aColor;
-  uv=vec2(float((gl_VertexID/9)%17)/16.,float(gl_VertexID%9)/8.);
+  int row=gl_VertexID/uGrid.y;
+  uv=row<uGrid.x*uGrid.z
+    ? vec2(row%uGrid.x,gl_VertexID%uGrid.y)/vec2(uGrid.xy-1)
+    : vec2(0.,.45);
   gl_Position=uMatrix*vec4(p,1.);
   gl_Position.xy+=uShift*gl_Position.w;
 }`;
@@ -221,7 +227,25 @@ function cameraMatrix(out, view, projection, eye, aspect) {
     }
 }
 
-function controls() {
+function controls(models) {
+  function selectFlower(id) {
+    state.flower = id;
+    const { name, petals, note, elevation } = models[id];
+    state.elevation = elevation;
+    $("flower-note").textContent = note;
+    $("study").textContent = `STUDY 00${id + 1}`;
+    $("petal-count").textContent = petals;
+    $("petal-label").textContent = id === 0 ? "sculpted petals" : "corolla lobes";
+    canvas.setAttribute(
+      "aria-label",
+      `A three-dimensional ${name} with breathing petals and drifting pollen. Drag to orbit, or use arrow keys while focused.`,
+    );
+    $("save").setAttribute("aria-label", `Save a PNG of the ${name}`);
+  }
+  document.querySelectorAll("[name=flower]").forEach((input) => {
+    if (input.checked) selectFlower(Number(input.value));
+    input.addEventListener("change", () => selectFlower(Number(input.value)));
+  });
   function updatePause() {
     $("pause").textContent = state.paused ? "Play" : "Pause";
     $("pause").setAttribute("aria-pressed", String(state.paused));
@@ -266,6 +290,8 @@ function controls() {
       elevation: 0.43,
       distance: 8.5,
     });
+    document.querySelector('[name=flower][value="0"]').checked = true;
+    selectFlower(0);
     document.querySelector('[name=palette][value="0"]').checked = true;
     document.body.dataset.theme = "neon";
     for (const [name, value] of [
@@ -373,6 +399,36 @@ function sourceViewer() {
   });
 }
 
+
+// Each Blood surface is a grid. Build connectivity once, not on every switch.
+function buildModel(gl, e, id, name, note, elevation) {
+  const rows = e.lotus_rows(), cols = e.lotus_columns(id);
+  const surface = e.lotus_surface_count(id);
+  const size = rows * cols;
+  const indices = new Uint16Array((surface / size) * (rows - 1) * (cols - 1) * 6);
+  let at = 0;
+  for (let base = 0; base < surface; base += size)
+    for (let row = 0; row < rows - 1; row++)
+      for (let col = 0; col < cols - 1; col++) {
+        const a = base + row * cols + col, b = a + cols;
+        indices[at++] = a;
+        indices[at++] = b;
+        indices[at++] = a + 1;
+        indices[at++] = a + 1;
+        indices[at++] = b;
+        indices[at++] = b + 1;
+      }
+  const indexBuffer = gl.createBuffer();
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuffer);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+  return {
+    name, note, elevation, rows, cols, surface, indexBuffer,
+    indexCount: indices.length,
+    count: e.lotus_vertex_count(id),
+    petals: e.lotus_petal_count(id),
+  };
+}
+
 async function start() {
   const gl = canvas.getContext("webgl2", {
     alpha: false,
@@ -392,10 +448,12 @@ async function start() {
   const { instance } = await WebAssembly.instantiate(bytes, {});
   const e = instance.exports;
   e.__wasm_call_ctors?.();
-  const count = e.lotus_vertex_count(),
-    surface = e.lotus_surface_count(),
-    stride = e.lotus_stride();
-  const floatCount = count * stride,
+  const models = [
+    buildModel(gl, e, 0, "lotus", "Forty-eight petals. A thousand possibilities.", 0.43),
+    buildModel(gl, e, 1, "lisianthus", "Five folded lobes unfurl into a cup.", 0.88),
+  ];
+  const stride = e.lotus_stride();
+  const floatCount = Math.max(...models.map((model) => model.count)) * stride,
     byteCount = floatCount * 4;
   const ptr = e.blood_alloc(byteCount, 16) >>> 0;
   if (!ptr) throw new Error("Blood could not allocate the vertex buffer.");
@@ -418,23 +476,6 @@ async function start() {
     gl.enableVertexAttribArray(location);
     gl.vertexAttribPointer(location, size, gl.FLOAT, false, stride * 4, offset);
   }
-  const indices = new Uint16Array(48 * 16 * 8 * 6);
-  let at = 0;
-  for (let p = 0; p < 48; p++)
-    for (let row = 0; row < 16; row++)
-      for (let col = 0; col < 8; col++) {
-        const a = p * 17 * 9 + row * 9 + col,
-          b = a + 9;
-        indices[at++] = a;
-        indices[at++] = b;
-        indices[at++] = a + 1;
-        indices[at++] = a + 1;
-        indices[at++] = b;
-        indices[at++] = b + 1;
-      }
-  const indexBuffer = gl.createBuffer();
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuffer);
-  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
   const fullscreenVao = gl.createVertexArray();
   function target(depth) {
     const texture = gl.createTexture();
@@ -512,6 +553,7 @@ async function start() {
   let geometryTime = NaN,
     geometryBloom = NaN,
     geometryPalette = -1,
+    geometryFlower = -1,
     lastFrame = "";
   stopRendering = () => {
     disposed = true;
@@ -527,7 +569,7 @@ async function start() {
       const elapsed = Math.min((now - last) / 1000, 0.05);
       last = now;
       if (!state.paused) state.time += elapsed * state.speed;
-      const frame = [state.time, state.bloom, state.palette, state.glow,
+      const frame = [state.flower, state.time, state.bloom, state.palette, state.glow,
         state.azimuth, state.elevation, state.distance].join(",");
       if (!dirty && !saveRequested && frame === lastFrame) {
         if (!disposed && !document.hidden) request = requestAnimationFrame(draw);
@@ -553,7 +595,12 @@ async function start() {
         shift[1] = innerWidth > 700 ? -0.08 : 0;
       }
       gl.bindVertexArray(vao);
+      const model = models[state.flower];
+      const { count, surface, indexCount } = model;
+      if (state.flower !== geometryFlower)
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, model.indexBuffer);
       if (
+        state.flower !== geometryFlower ||
         state.time !== geometryTime ||
         state.bloom !== geometryBloom ||
         state.palette !== geometryPalette
@@ -564,6 +611,7 @@ async function start() {
             state.time,
             state.bloom,
             state.palette,
+            state.flower,
             ptr,
             floatCount,
           ) !== count
@@ -574,7 +622,8 @@ async function start() {
         if (vertices.buffer !== e.memory.buffer)
           vertices = new Float32Array(e.memory.buffer, ptr, floatCount);
         gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, vertices);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, vertices, 0, count * stride);
+        geometryFlower = state.flower;
         geometryTime = state.time;
         geometryBloom = state.bloom;
         geometryPalette = state.palette;
@@ -588,14 +637,15 @@ async function start() {
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.useProgram(mesh.program);
+      gl.uniform3i(mesh.uniform.uGrid, model.rows, model.cols, model.petals);
       gl.uniformMatrix4fv(mesh.uniform.uMatrix, false, matrix);
       gl.uniform3fv(mesh.uniform.uEye, eye);
       gl.uniform2fv(mesh.uniform.uShift, shift);
       gl.uniform1f(mesh.uniform.uGlow, state.glow);
       gl.uniform1f(mesh.uniform.uReflection, 1);
-      gl.drawElements(gl.TRIANGLES, indices.length, gl.UNSIGNED_SHORT, 0);
+      gl.drawElements(gl.TRIANGLES, indexCount, gl.UNSIGNED_SHORT, 0);
       gl.uniform1f(mesh.uniform.uReflection, 0);
-      gl.drawElements(gl.TRIANGLES, indices.length, gl.UNSIGNED_SHORT, 0);
+      gl.drawElements(gl.TRIANGLES, indexCount, gl.UNSIGNED_SHORT, 0);
       gl.useProgram(points.program);
       gl.uniformMatrix4fv(points.uniform.uMatrix, false, matrix);
       gl.uniform2fv(points.uniform.uShift, shift);
@@ -631,12 +681,13 @@ async function start() {
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       if (saveRequested) {
         saveRequested = false;
+        const filename = `${model.name}-${themes[state.palette]}.png`;
         canvas.toBlob((blob) => {
           if (!blob) return;
           const url = URL.createObjectURL(blob);
           const a = document.createElement("a");
           a.href = url;
-          a.download = `lotus-${themes[state.palette]}.png`;
+          a.download = filename;
           a.click();
           setTimeout(() => URL.revokeObjectURL(url), 1000);
         });
@@ -654,7 +705,7 @@ async function start() {
   }
   canvas.addEventListener("webglcontextlost", (event) => {
     event.preventDefault();
-    failGraphics(new Error("Graphics context lost. Reload to regrow the lotus."));
+    failGraphics(new Error("Graphics context lost. Reload to regrow the flower."));
   });
   document.addEventListener("visibilitychange", () => {
     cancelAnimationFrame(request);
@@ -672,7 +723,7 @@ async function start() {
       e.blood_free(ptr, byteCount);
     }
   });
-  controls();
+  controls(models);
   loading.hidden = true;
   $("runtime").textContent = "BLOOD / WASM LIVE";
   request = requestAnimationFrame(draw);

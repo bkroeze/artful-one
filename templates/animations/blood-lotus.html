@@ -7,7 +7,7 @@
     <meta name="theme-color" content="#050609" />
     <meta
       name="description"
-      content="A living lotus, grown from Blood. An interactive WebAssembly experiment in geometry, light, and motion."
+      content="A living lotus and lisianthus, grown from Blood. An interactive WebAssembly experiment in geometry, light, and motion."
     />
     <title>Lotus — grown from Blood</title>
     <link rel="stylesheet" href="{% static 'art/blood-lotus/v1/style.css' %}" />
@@ -34,7 +34,7 @@
       >
     </header>
     <main>
-      <section class="stage" aria-label="Interactive animated lotus">
+      <section class="stage" aria-label="Interactive animated flower">
         <canvas
           id="lotus"
           aria-label="A three-dimensional lotus with breathing petals and drifting pollen. Drag to orbit, or use arrow keys while focused."
@@ -44,15 +44,15 @@
           <div class="eyebrow"><span></span> BLOOD → WEBASSEMBLY → LIGHT</div>
           <h1>Stillness,<br />in <em>motion.</em></h1>
           <p>
-            Forty-eight petals. A thousand possibilities.<br />A living
-            sculpture, written in Blood.
+            <span id="flower-note">Forty-eight petals. A thousand possibilities.</span><br />
+            A living sculpture, written in Blood.
           </p>
           <button class="text-button" id="source-open">
             Meet the code <span aria-hidden="true">↗</span>
           </button>
         </div>
         <div id="loading" role="status">Planting the first seed…</div>
-        <aside class="controls" aria-label="Lotus controls">
+        <aside class="controls" aria-label="Flower controls">
           <div class="panel-heading">
             <span>MAKE IT YOURS</span
             ><svg
@@ -69,6 +69,11 @@
               />
             </svg>
           </div>
+          <fieldset class="palettes flowers">
+            <legend>Flower</legend>
+            <label class="palette"><input type="radio" name="flower" value="0" checked />Lotus</label>
+            <label class="palette"><input type="radio" name="flower" value="1" />Lisianthus</label>
+          </fieldset>
           <fieldset class="palettes">
             <legend>Colorset</legend>
             <label class="palette neon"
@@ -140,7 +145,7 @@
           <div class="edition">
             <span class="status-dot"></span
             ><span id="runtime">LOADING WASM</span
-            ><span class="separator">/</span><span>STUDY 001</span>
+            ><span class="separator">/</span><span id="study">STUDY 001</span>
           </div>
           <span class="orbit-hint"
             >DRAG TO ORBIT <span>·</span> SCROLL TO EXPLORE</span
@@ -165,7 +170,7 @@
           </p>
         </div>
         <div class="facts">
-          <span><b>48</b> sculpted petals</span
+          <span><b id="petal-count">48</b> <span id="petal-label">sculpted petals</span></span
           ><span><b>160</b> drifting particles</span
           ><span><b id="wasm-size">—</b> WebAssembly</span
           ><span><b id="frame-time">—</b> geometry / frame</span>

@@ -36,5 +36,7 @@ def test_blood_lotus_detail_uses_local_assets_and_exposes_viewers(client, path):
     assert 'src="/static/art/blood-lotus/v1/app.js"' in content
     assert 'href="/static/art/blood-lotus/v1/style.css"' in content
     assert 'id="source-open"' in content and 'id="tests-open"' in content
+    assert 'name="flower" value="0" checked' in content
+    assert 'name="flower" value="1"' in content
     for name in ("app.js", "style.css", "lotus.wasm", "main.blood.txt"):
         assert finders.find(f"art/blood-lotus/v1/{name}")
