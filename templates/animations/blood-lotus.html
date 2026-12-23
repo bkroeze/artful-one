@@ -1,0 +1,243 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#050609" />
+    <meta
+      name="description"
+      content="A living lotus, grown from Blood. An interactive WebAssembly experiment in geometry, light, and motion."
+    />
+    <title>Lotus — grown from Blood</title>
+    <link rel="stylesheet" href="{% static 'art/blood-lotus/v1/style.css' %}" />
+    <script type="module" src="{% static 'art/blood-lotus/v1/app.js' %}"></script>
+  </head>
+  <body data-theme="neon" data-wasm-url="{% static 'art/blood-lotus/v1/lotus.wasm' %}" data-source-url="{% static 'art/blood-lotus/v1/main.blood.txt' %}">
+    <header>
+      <a class="back-to-art" href="/art/">← Back to Art</a>
+      <a class="brand" href="#" aria-label="Lotus home"
+        ><svg viewBox="0 0 40 40" aria-hidden="true">
+          <path
+            d="M20 33C7 27 10 15 20 5c10 10 13 22 0 28Zm0 0C6 34 2 24 3 15c10 1 18 7 17 18Zm0 0c14 1 18-9 17-18-10 1-18 7-17 18Z"
+          /></svg
+        ><span>lotus<span class="brand-dot">.</span></span></a
+      >
+      <div class="header-caption">AN EXPERIMENT IN LIVING CODE</div>
+      <a
+        class="built-with"
+        href="https://github.com/anomalyco/blood"
+        target="_blank"
+        rel="noreferrer"
+        ><span class="blood-mark"></span> Grown from Blood
+        <span aria-hidden="true">↗</span></a
+      >
+    </header>
+    <main>
+      <section class="stage" aria-label="Interactive animated lotus">
+        <canvas
+          id="lotus"
+          aria-label="A three-dimensional lotus with breathing petals and drifting pollen. Drag to orbit, or use arrow keys while focused."
+          tabindex="0"
+        ></canvas>
+        <div class="intro">
+          <div class="eyebrow"><span></span> BLOOD → WEBASSEMBLY → LIGHT</div>
+          <h1>Stillness,<br />in <em>motion.</em></h1>
+          <p>
+            Forty-eight petals. A thousand possibilities.<br />A living
+            sculpture, written in Blood.
+          </p>
+          <button class="text-button" id="source-open">
+            Meet the code <span aria-hidden="true">↗</span>
+          </button>
+        </div>
+        <div id="loading" role="status">Planting the first seed…</div>
+        <aside class="controls" aria-label="Lotus controls">
+          <div class="panel-heading">
+            <span>MAKE IT YOURS</span
+            ><svg
+              class="tiny-flower"
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              aria-hidden="true"
+            >
+              <path
+                d="M12 21C4 16 6 8 12 3c6 5 8 13 0 18Zm0 0C4 21 1 15 2 10c6 0 10 5 10 11Zm0 0c8 0 11-6 10-11-6 0-10 5-10 11Z"
+              />
+            </svg>
+          </div>
+          <fieldset class="palettes">
+            <legend>Colorset</legend>
+            <label class="palette neon"
+              ><input type="radio" name="palette" value="0" checked /><span
+                class="swatch"
+              ></span
+              ><span>Neon noir</span
+              ><span class="selection" aria-hidden="true">✓</span></label
+            >
+            <label class="palette blood"
+              ><input type="radio" name="palette" value="1" /><span
+                class="swatch"
+              ></span
+              ><span>Blood</span
+              ><span class="selection" aria-hidden="true">✓</span></label
+            >
+            <label class="palette moon"
+              ><input type="radio" name="palette" value="2" /><span
+                class="swatch"
+              ></span
+              ><span>Moonstone</span
+              ><span class="selection" aria-hidden="true">✓</span></label
+            >
+            <label class="palette jade"
+              ><input type="radio" name="palette" value="3" /><span
+                class="swatch"
+              ></span
+              ><span>Jade garden</span
+              ><span class="selection" aria-hidden="true">✓</span></label
+            >
+          </fieldset>
+          <div class="range-control">
+            <label for="bloom"
+              >Bloom <output id="bloom-value" for="bloom">86%</output></label
+            ><input id="bloom" type="range" min="0" max="100" value="86" />
+          </div>
+          <div class="range-control">
+            <label for="speed"
+              >Tempo <output id="speed-value" for="speed">1.0×</output></label
+            ><input
+              id="speed"
+              type="range"
+              min="0"
+              max="200"
+              value="100"
+              step="5"
+            />
+          </div>
+          <div class="range-control">
+            <label for="glow"
+              >Luminescence
+              <output id="glow-value" for="glow">65%</output></label
+            ><input id="glow" type="range" min="0" max="100" value="65" />
+          </div>
+          <div class="actions">
+            <button id="pause" aria-pressed="false">Pause</button
+            ><button id="reset" aria-label="Reset controls and camera">
+              Reset</button
+            ><button
+              id="save"
+              aria-label="Save a PNG of the lotus"
+              title="Save a PNG"
+            >
+              ↓ PNG
+            </button>
+          </div>
+        </aside>
+        <div class="stage-footer">
+          <div class="edition">
+            <span class="status-dot"></span
+            ><span id="runtime">LOADING WASM</span
+            ><span class="separator">/</span><span>STUDY 001</span>
+          </div>
+          <span class="orbit-hint"
+            >DRAG TO ORBIT <span>·</span> SCROLL TO EXPLORE</span
+          >
+        </div>
+      </section>
+      <section
+        class="underneath"
+        id="underneath"
+        aria-labelledby="underneath-title"
+      >
+        <div class="section-top">
+          <div>
+            <div class="eyebrow">
+              THE ART IS THE DEMO. THE LANGUAGE IS THE ENGINE.
+            </div>
+            <h2 id="underneath-title">Beauty with a backbone.</h2>
+          </div>
+          <p>
+            Not an animation playing behind a language badge.<br />Every petal,
+            every particle, every palette runs in Blood.
+          </p>
+        </div>
+        <div class="facts">
+          <span><b>48</b> sculpted petals</span
+          ><span><b>160</b> drifting particles</span
+          ><span><b id="wasm-size">—</b> WebAssembly</span
+          ><span><b id="frame-time">—</b> geometry / frame</span>
+        </div>
+        <div class="features">
+          <article>
+            <span class="feature-index">01 / EXPRESSIVE BY DESIGN</span>
+            <h3>Color is a type.</h3>
+            <p>
+              Algebraic data types and exhaustive pattern matching turn four
+              moods into a palette the compiler understands.
+            </p>
+            <pre><code><span class="syntax">@derive</span>(Copy)
+<span class="syntax">priv enum</span> Palette {
+    Neon, Blood, Moon, Jade
+}</code></pre>
+          </article>
+          <article>
+            <span class="feature-index">02 / OWN THE FRAME</span>
+            <h3>Borrow. Don’t churn.</h3>
+            <p>
+              The browser allocates one vertex buffer. Blood borrows it mutably
+              and fills it in place. No per-frame geometry allocations.
+            </p>
+            <pre><code><span class="syntax">pub fn</span> frame(
+    …, <span class="syntax">mut</span> out: [f32]
+) -> u32</code></pre>
+          </article>
+          <article>
+            <span class="feature-index">03 / SMALL BOUNDARY, BIG REACH</span>
+            <h3>Native math. Web canvas.</h3>
+            <p>
+              Explicit exports compile to WebAssembly. JavaScript handles input
+              and WebGL; Blood owns shape, motion, normals, and color.
+            </p>
+            <pre><code><span class="syntax">@export</span>(<span class="string">"lotus_frame"</span>)
+<span class="syntax">pub fn</span> frame(…) -> u32
+<span class="comment">// One call. A whole living flower.</span></code></pre>
+          </article>
+        </div>
+        <div class="test-note">
+          <span class="test-icon" aria-hidden="true">✓</span>
+          <div>
+            <strong>Even a flower has invariants.</strong> Seeded property tests
+            keep the breathing curve bounded. A zero-allocation budget guards
+            petal sampling.
+          </div>
+          <button class="text-button" id="tests-open">
+            Read the tests <span aria-hidden="true">↗</span>
+          </button>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <span>LOTUS / A BLOOD STUDY</span
+      ><span>Code becomes form. Form becomes feeling.</span
+      ><a
+        href="https://github.com/anomalyco/blood"
+        target="_blank"
+        rel="noreferrer"
+        >Discover Blood ↗</a
+      >
+    </footer>
+    <dialog id="source-dialog" aria-labelledby="source-title">
+      <div class="dialog-header">
+        <div>
+          <span class="eyebrow">THE ACTUAL SOURCE · MAIN.BLOOD</span>
+          <h2 id="source-title">Inside the bloom.</h2>
+        </div>
+        <button id="source-close" aria-label="Close source">Close ×</button>
+      </div>
+      <pre><code id="source-code">Loading source…</code></pre>
+    </dialog>
+  </body>
+</html>

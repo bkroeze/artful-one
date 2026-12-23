@@ -1,0 +1,181 @@
+// All moving geometry and palette values are computed in Blood, not JavaScript.
+priv const PI: f64 = 3.141592653589793
+priv const PETALS: u64 = 48
+priv const ROWS: u64 = 17
+priv const COLS: u64 = 9
+priv const SURFACE: u64 = PETALS * ROWS * COLS
+priv const POLLEN: u64 = 160
+priv const STRIDE: u64 = 10
+
+@derive(Copy)
+priv enum Palette { Neon, Blood, Moon, Jade }
+
+@derive(Copy)
+priv struct Color { priv r: f64, priv g: f64, priv b: f64 }
+
+@derive(Copy)
+priv struct Point { priv x: f64, priv y: f64, priv z: f64 }
+
+priv struct Vertex { priv p: Point, priv n: Point, priv color: Color, priv alpha: f64 }
+
+priv fn clamp(x: f64, lo: f64, hi: f64) -> f64 {
+    if x < lo { lo } else if x > hi { hi } else { x }
+}
+
+priv fn mix(a: f64, b: f64, t: f64) -> f64 { a + (b - a) * t }
+
+priv fn palette(id: u32) -> Palette {
+    match id { 1 => .Blood, 2 => .Moon, 3 => .Jade, _ => .Neon }
+}
+
+priv fn color(p: Palette, ring: u64, u: f64, edge: f64) -> Color {
+    let t = clamp(u * 0.76 + edge * 0.24, 0.0, 1.0)
+    let (base, tip) = match p {
+        .Neon => {
+            if ring % 2 == 0 {
+                (Color { r: 0.015, g: 0.12, b: 0.19 }, Color { r: 0.13, g: 1.0, b: 0.81 })
+            } else {
+                (Color { r: 0.10, g: 0.015, b: 0.21 }, Color { r: 0.91, g: 0.28, b: 1.0 })
+            }
+        }
+        .Blood => (Color { r: 0.17, g: 0.002, b: 0.018 }, Color { r: 1.0, g: 0.16, b: 0.27 })
+        .Moon => (Color { r: 0.13, g: 0.15, b: 0.29 }, Color { r: 0.86, g: 0.91, b: 1.0 })
+        .Jade => (Color { r: 0.01, g: 0.13, b: 0.12 }, Color { r: 0.56, g: 0.96, b: 0.53 })
+    }
+    Color { r: mix(base.r, tip.r, t), g: mix(base.g, tip.g, t), b: mix(base.b, tip.b, t) }
+}
+
+priv fn breath(time: f64) -> f64 { 0.5 + 0.5 * std.f64.sin(time * 0.72) }
+
+// Parametric cupped petals. Analytic tangents give smooth surface normals.
+priv fn petal(index: u64, u: f64, v: f64, time: f64, bloom: f64, theme: Palette) -> Vertex {
+    let ring = index / 12
+    let r = ring.to_f64()
+    let angle = (index % 12).to_f64() * PI / 6.0 + r * PI / 12.0 + time * 0.045
+    let (s, c) = std.f64.sin_cos(angle)
+    let opening = clamp(bloom, 0.0, 1.0) * (0.93 + 0.07 * breath(time - r * 0.36))
+    let spread = mix(0.12 + r * 0.015, 1.0 - r * 0.18, opening)
+    let length = 2.8 - r * 0.38
+    let width = (0.88 - r * 0.12) * (0.45 + 0.55 * opening)
+    let (su, cu) = std.f64.sin_cos(PI * u)
+    let radius = 0.10 + r * 0.015 + length * u * spread
+    let w = width * su * (1.0 - 0.24 * u)
+    let curl = mix(0.08, -0.48 + r * 0.28, opening)
+    let lift = length * (1.0 - spread) * 1.32
+    let ripple = 0.035 * std.f64.sin(time * 0.8 + angle * 2.0) * opening
+    let height = r * 0.055 + lift * u + curl * u * u * u + 0.40 * v * v * su + ripple * su
+    let dr = length * spread
+    let dw = width * (PI * cu * (1.0 - 0.24 * u) - 0.24 * su)
+    let dy = lift + 3.0 * curl * u * u + (0.40 * v * v + ripple) * PI * cu
+    let dv = 0.80 * v * su
+    let tangent_u = Point { x: c * dr - s * dw * v, y: dy, z: s * dr + c * dw * v }
+    let tangent_v = Point { x: -s * w, y: dv, z: c * w }
+    let nx = tangent_v.y * tangent_u.z - tangent_v.z * tangent_u.y
+    let ny = tangent_v.z * tangent_u.x - tangent_v.x * tangent_u.z
+    let nz = tangent_v.x * tangent_u.y - tangent_v.y * tangent_u.x
+    let norm = std.f64.sqrt(nx * nx + ny * ny + nz * nz)
+    let normal = if norm > 0.000001 {
+        Point { x: nx / norm, y: ny / norm, z: nz / norm }
+    } else { Point { x: -c * 0.6, y: 0.8, z: -s * 0.6 } }
+    Vertex {
+        p: Point { x: c * radius - s * w * v, y: height, z: s * radius + c * w * v }
+        n: normal
+        color: color(theme, ring, u, v * v)
+        alpha: 1.0
+    }
+}
+
+// One caller-owned buffer: no per-frame vectors, strings, or heap allocations.
+priv fn put(mut out: [f32], index: u64, vertex: Vertex) {
+    let i = index * STRIDE
+    out[i] = vertex.p.x.to_f32()
+    out[i + 1] = vertex.p.y.to_f32()
+    out[i + 2] = vertex.p.z.to_f32()
+    out[i + 3] = vertex.n.x.to_f32()
+    out[i + 4] = vertex.n.y.to_f32()
+    out[i + 5] = vertex.n.z.to_f32()
+    out[i + 6] = vertex.color.r.to_f32()
+    out[i + 7] = vertex.color.g.to_f32()
+    out[i + 8] = vertex.color.b.to_f32()
+    out[i + 9] = vertex.alpha.to_f32()
+}
+
+@export("lotus_vertex_count")
+pub fn vertex_count() -> u32 { (SURFACE + POLLEN).to_u32() }
+
+@export("lotus_surface_count")
+pub fn surface_count() -> u32 { SURFACE.to_u32() }
+
+@export("lotus_stride")
+pub fn stride() -> u32 { STRIDE.to_u32() }
+
+@export("lotus_breath")
+pub fn breathing(time: f64) -> f64 { breath(time) }
+
+// A checked C-ABI boundary, lowered directly to a WebAssembly export.
+@export("lotus_frame")
+pub fn frame(time: f64, bloom: f64, theme_id: u32, mut out: [f32]) -> u32 {
+    if out.len() < (SURFACE + POLLEN) * STRIDE { return 0 }
+    let theme = palette(theme_id)
+    for i in 0..PETALS {
+        for row in 0..ROWS {
+            let u = row.to_f64() / (ROWS - 1).to_f64()
+            for col in 0..COLS {
+                let v = col.to_f64() / (COLS - 1).to_f64() * 2.0 - 1.0
+                put(mut out, i * ROWS * COLS + row * COLS + col, petal(i, u, v, time, bloom, theme))
+            }
+        }
+    }
+    for i in 0..POLLEN {
+        let k = i.to_f64()
+        let phase = k * 2.399963229728653
+        let a = phase + time * (0.045 + (i % 7).to_f64() * 0.006)
+        let (s, c) = std.f64.sin_cos(a)
+        let radius = 0.7 + (i % 23).to_f64() * 0.13
+        let cycle = time * 0.045 + k * 0.0618
+        let rise = cycle - std.f64.floor(cycle)
+        put(mut out, SURFACE + i, Vertex {
+            p: Point { x: c * radius, y: -0.25 + rise * 3.8, z: s * radius }
+            n: Point { x: 0.0, y: 1.0, z: 0.0 }
+            color: color(theme, i % 4, 0.9, 0.5)
+            alpha: std.f64.sin(rise * PI) * (0.25 + 0.55 * breath(time + phase))
+        })
+    }
+    vertex_count()
+}
+
+pub fn main() -> u8 { 0 }
+
+test "breathing stays bounded" (seed: u64, mut random: std.Tape) {
+    let t = random.pick(100000).to_f64() / 100.0
+    let b = breath(t)
+    assert b >= 0.0 && b <= 1.0
+}
+
+@budget(max_heap_allocs: 0)
+priv fn check_silhouettes() {
+    let closed = petal(0, 1.0, 0.0, 0.0, 0.0, .Neon)
+    let open = petal(0, 1.0, 0.0, 0.0, 1.0, .Neon)
+    assert closed.p.y > open.p.y + 1.0
+    assert open.p.x > closed.p.x + 1.0
+}
+
+test "closed and open petals have distinct silhouettes" {
+    check_silhouettes()
+}
+
+test "palette endpoints distinguish neon from blood" {
+    let neon = color(.Neon, 0, 1.0, 1.0)
+    let red = color(.Blood, 0, 1.0, 1.0)
+    assert neon.g > neon.r
+    assert red.r > red.g * 4.0
+}
+
+test "opening is clamped at the public boundary" {
+    let a = petal(0, 0.5, 0.5, 0.0, -1.0, .Moon)
+    let b = petal(0, 0.5, 0.5, 0.0, 0.0, .Moon)
+    assert a.p.x == b.p.x && a.p.y == b.p.y
+    let c = petal(0, 0.5, 0.5, 0.0, 2.0, .Jade)
+    let d = petal(0, 0.5, 0.5, 0.0, 1.0, .Jade)
+    assert c.p.x == d.p.x && c.p.y == d.p.y
+}

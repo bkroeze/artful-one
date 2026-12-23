@@ -39,9 +39,6 @@ def animation_detail(request, slug):
         raise Http404("Animation template not found")
     return render(
         request,
-        "animation_detail.html",
-        {
-            "animation": animation,
-            "animation_template": animation.template_name,
-        },
+        animation.template_name,
+        {"animation": animation},
     )

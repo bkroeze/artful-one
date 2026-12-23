@@ -19,7 +19,10 @@ def test_art_landing_renders_sketches_and_galleries(client):
     response = client.get("/art/")
 
     assert response.status_code == 200
-    assert list(response.context["animations"]) == [animation]
+    assert set(response.context["animations"]) == {
+        animation,
+        Animation.objects.get(slug="blood-lotus"),
+    }
     assert list(response.context["sketches"]) == [sketch]
     assert response.context["total_photos"] == 1
 
@@ -110,7 +113,10 @@ def test_art_landing_only_lists_non_draft_animations(client):
     response = client.get("/art/")
 
     assert response.status_code == 200
-    assert list(response.context["animations"]) == [visible_animation]
+    assert set(response.context["animations"]) == {
+        visible_animation,
+        Animation.objects.get(slug="blood-lotus"),
+    }
     content = response.content.decode()
     assert "Scorpion" in content
     assert "/animations/scorpion" in content
@@ -130,7 +136,10 @@ def test_art_landing_only_lists_animations_with_templates(client):
     response = client.get("/art/")
 
     assert response.status_code == 200
-    assert list(response.context["animations"]) == [visible_animation]
+    assert set(response.context["animations"]) == {
+        visible_animation,
+        Animation.objects.get(slug="blood-lotus"),
+    }
     content = response.content.decode()
     assert "Scorpion" in content
     assert "Missing Template" not in content
