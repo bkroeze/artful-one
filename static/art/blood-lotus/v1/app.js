@@ -227,7 +227,7 @@ function cameraMatrix(out, view, projection, eye, aspect) {
     }
 }
 
-function controls(models) {
+function controls(models, redraw) {
   function selectFlower(id) {
     state.flower = id;
     const { name, petals, note, elevation } = models[id];
@@ -276,6 +276,7 @@ function controls(models) {
     if (event.matches) {
       state.paused = true;
       updatePause();
+      redraw();
     }
   });
   $("reset").addEventListener("click", () => {
@@ -355,6 +356,10 @@ function controls(models) {
       );
     }
   });
+  for (const type of ["input", "change", "click"])
+    $("graphics-controls").addEventListener(type, redraw);
+  for (const type of ["pointermove", "keydown"])
+    canvas.addEventListener(type, redraw);
 }
 
 function sourceViewer() {
@@ -537,6 +542,7 @@ async function start() {
     pixelRatio = 1;
   const resizeObserver = new ResizeObserver(() => {
     dirty = true;
+    redraw();
   });
   resizeObserver.observe(canvas);
   const matrix = new Float32Array(16),
@@ -553,8 +559,7 @@ async function start() {
   let geometryTime = NaN,
     geometryBloom = NaN,
     geometryPalette = -1,
-    geometryFlower = -1,
-    lastFrame = "";
+    geometryFlower = -1;
   stopRendering = () => {
     disposed = true;
     cancelAnimationFrame(request);
@@ -564,18 +569,18 @@ async function start() {
     gl.activeTexture(gl.TEXTURE0 + unit);
     gl.bindTexture(gl.TEXTURE_2D, t);
   }
+  function redraw() {
+    if (!request && !disposed && !document.hidden) {
+      last = performance.now();
+      request = requestAnimationFrame(draw);
+    }
+  }
   function draw(now) {
+    request = 0;
     try {
       const elapsed = Math.min((now - last) / 1000, 0.05);
       last = now;
       if (!state.paused) state.time += elapsed * state.speed;
-      const frame = [state.flower, state.time, state.bloom, state.palette, state.glow,
-        state.azimuth, state.elevation, state.distance].join(",");
-      if (!dirty && !saveRequested && frame === lastFrame) {
-        if (!disposed && !document.hidden) request = requestAnimationFrame(draw);
-        return;
-      }
-      lastFrame = frame;
       if (dirty) {
         dirty = false;
         pixelRatio = Math.min(devicePixelRatio || 1, 2);
@@ -698,7 +703,8 @@ async function start() {
         work = 0;
         samples = 0;
       }
-      if (!disposed && !document.hidden) request = requestAnimationFrame(draw);
+      if (!disposed && !document.hidden && !state.paused && state.speed > 0)
+        request = requestAnimationFrame(draw);
     } catch (error) {
       failGraphics(error);
     }
@@ -709,11 +715,8 @@ async function start() {
   });
   document.addEventListener("visibilitychange", () => {
     cancelAnimationFrame(request);
-    if (!document.hidden && !disposed) {
-      last = performance.now();
-      lastFrame = "";
-      request = requestAnimationFrame(draw);
-    }
+    request = 0;
+    redraw();
   });
   window.addEventListener("pagehide", (event) => {
     if (!event.persisted) {
@@ -723,10 +726,14 @@ async function start() {
       e.blood_free(ptr, byteCount);
     }
   });
-  controls(models);
+  state.paused = reducedMotion.matches;
+  controls(models, redraw);
+  $("graphics-controls").disabled = false;
+  canvas.removeAttribute("aria-disabled");
+  canvas.tabIndex = 0;
   loading.hidden = true;
   $("runtime").textContent = "BLOOD / WASM LIVE";
-  request = requestAnimationFrame(draw);
+  redraw();
 }
 sourceViewer();
 start().catch(failGraphics);

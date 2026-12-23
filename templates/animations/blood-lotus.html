@@ -38,7 +38,8 @@
         <canvas
           id="lotus"
           aria-label="A three-dimensional lotus with breathing petals and drifting pollen. Drag to orbit, or use arrow keys while focused."
-          tabindex="0"
+          tabindex="-1"
+          aria-disabled="true"
         ></canvas>
         <div class="intro">
           <div class="eyebrow"><span></span> BLOOD → WEBASSEMBLY → LIGHT</div>
@@ -53,6 +54,7 @@
         </div>
         <div id="loading" role="status">Planting the first seed…</div>
         <aside class="controls" aria-label="Flower controls">
+          <fieldset id="graphics-controls" disabled>
           <div class="panel-heading">
             <span>MAKE IT YOURS</span
             ><svg
@@ -140,6 +142,7 @@
               ↓ PNG
             </button>
           </div>
+          </fieldset>
         </aside>
         <div class="stage-footer">
           <div class="edition">
@@ -237,7 +240,7 @@
     <dialog id="source-dialog" aria-labelledby="source-title">
       <div class="dialog-header">
         <div>
-          <span class="eyebrow">THE ACTUAL SOURCE · MAIN.BLOOD</span>
+          <span class="eyebrow">THE ACTUAL SOURCE · MAIN.BLOOD · <a href="{% static 'art/blood-lotus/v1/LICENSE.txt' %}">MIT license</a></span>
           <h2 id="source-title">Inside the bloom.</h2>
         </div>
         <button id="source-close" aria-label="Close source">Close ×</button>
