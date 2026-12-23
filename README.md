@@ -16,6 +16,13 @@ This will provide you with a shell that has Python, Node.js, bun, and all the pr
 
 To preview an article photo and check its AVIF variants and PNG fallback without production access, see [Disposable staging for article photos](docs/local-photo-staging.md).
 
+### Test database
+
+`uv run pytest` uses in-memory SQLite, independent of the site's `DATABASE_URL`.
+To test with the configured database backend, run `uv run pytest --ds=config.settings`.
+On PostgreSQL, Django needs permission to create a separate test database or
+access to an existing `test_<database>` that it can reuse.
+
 ### Running the tests offline
 
 From the repository root, prepare both uv environments while online:
