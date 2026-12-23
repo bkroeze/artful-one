@@ -6,7 +6,8 @@ IMAGE_REGISTRY := "ghcr.io"
 IMAGE_OWNER := "bkroeze"
 IMAGE_NAME := "artful-one"
 IMAGE_TAG := "latest"
-IMAGE := IMAGE_REGISTRY + "/" + IMAGE_OWNER + "/" + IMAGE_NAME + ":" + IMAGE_TAG
+IMAGE_REPO := IMAGE_REGISTRY + "/" + IMAGE_OWNER + "/" + IMAGE_NAME
+IMAGE := IMAGE_REPO + ":" + IMAGE_TAG
 
 default:
     DJANGO_DEBUG=true uv run manage.py runserver 0.0.0.0:8003
@@ -66,8 +67,10 @@ fly-logs:
     fly logs --app artful-one
 
 # Build Docker image locally
-docker-build:
-    docker build -t {{ IMAGE }} .
+docker-build: (_docker-build IMAGE)
+
+_docker-build image:
+    docker build -t {{ quote(image) }} .
 
 # Run tests and checks inside the Docker container to verify the build
 docker-test:
@@ -75,8 +78,13 @@ docker-test:
     docker run --rm -e DJANGO_SECRET=test-secret-key-for-checks-and-verification -e DATABASE_URL=sqlite:///:memory: {{ IMAGE }} uv run pytest
 
 # Push the Docker image to GHCR (requires `docker login ghcr.io`)
-docker-push:
-    docker push {{ IMAGE }}
+docker-push: (_docker-push IMAGE)
+
+_docker-push image:
+    docker push {{ quote(image) }}
+
+# Build and push the same tag to GHCR
+docker-release TAG: (_docker-build IMAGE_REPO + ":" + TAG) (_docker-push IMAGE_REPO + ":" + TAG)
 
 # Run the Docker image on ARTFUL_PORT, defaulting to 8080.
 docker-run:
