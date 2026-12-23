@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 import pytest
+from bs4 import BeautifulSoup
 from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
@@ -581,22 +582,24 @@ class TestBlog:
         QuotationFactory(created=created)
         response = client.get("/2025/Jul/")
         assert response.status_code == 200
-        assert (
-            '<input type="hidden" name="year" value="2025">'
-            in response.content.decode()
-        )
-        assert (
-            '<input type="hidden" name="month" value="7">' in response.content.decode()
-        )
-        assert "4 posts:" in response.content.decode()
-        assert ">2 entries</a>" in response.content.decode()
-        assert ">1 link</a>" in response.content.decode()
-        assert ">1 quote</a>" in response.content.decode()
-        assert "/search/?type=entry&year=2025&month=7" in response.content.decode()
-        assert "/search/?type=blogmark&year=2025&month=7" in response.content.decode()
-        assert "/search/?type=quotation&year=2025&month=7" in response.content.decode()
-        summary = response.content.decode()
-        assert "note" not in summary
+        page = BeautifulSoup(response.content, "html.parser")
+        search = page.select_one('main form[action="/search/"]')
+        assert search is not None
+        assert search.select_one('input[type="hidden"][name="year"]')["value"] == "2025"
+        assert search.select_one('input[type="hidden"][name="month"]')["value"] == "7"
+
+        summary = search.find_next_sibling("p")
+        assert summary is not None
+        summary_text = summary.get_text(strip=True)
+        assert summary_text.startswith("4 posts:")
+        assert "note" not in summary_text
+        assert {
+            link["href"]: link.get_text(strip=True) for link in summary.find_all("a")
+        } == {
+            "/search/?type=entry&year=2025&month=7": "2 entries",
+            "/search/?type=blogmark&year=2025&month=7": "1 link",
+            "/search/?type=quotation&year=2025&month=7": "1 quote",
+        }
 
     def test_archive_month_includes_notes(self, client):
         created = datetime.datetime(2025, 7, 1, tzinfo=datetime.timezone.utc)
