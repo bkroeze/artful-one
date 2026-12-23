@@ -38,6 +38,8 @@ uv run pytest -k test_homepage   # Run specific test by name
 uv run pytest -m "not slow"      # Skip slow tests
 ```
 
+Before running the Sketchy CLI tests or the full suite from a fresh uv cache, follow [the offline test setup](README.md#running-the-tests-offline).
+
 ### Database Migrations
 ```bash
 uv run manage.py makemigrations
