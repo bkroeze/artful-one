@@ -315,6 +315,7 @@ function controls(models, redraw) {
   });
   canvas.addEventListener("pointermove", (e) => {
     if (!pointer || pointer.id !== e.pointerId) return;
+    const previousAzimuth = state.azimuth, previousElevation = state.elevation;
     state.azimuth -= (e.clientX - pointer.x) * 0.006;
     state.elevation = Math.max(
       0.1,
@@ -322,6 +323,8 @@ function controls(models, redraw) {
     );
     pointer.x = e.clientX;
     pointer.y = e.clientY;
+    if (state.azimuth !== previousAzimuth || state.elevation !== previousElevation)
+      redraw();
   });
   for (const type of ["pointerup", "pointercancel", "lostpointercapture"])
     canvas.addEventListener(type, () => {
@@ -335,6 +338,7 @@ function controls(models, redraw) {
     if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key))
       return;
     e.preventDefault();
+    const previousAzimuth = state.azimuth, previousElevation = state.elevation;
     state.azimuth +=
       e.key === "ArrowLeft" ? -0.12 : e.key === "ArrowRight" ? 0.12 : 0;
     state.elevation = Math.max(
@@ -345,21 +349,23 @@ function controls(models, redraw) {
           (e.key === "ArrowUp" ? 0.08 : e.key === "ArrowDown" ? -0.08 : 0),
       ),
     );
+    if (state.azimuth !== previousAzimuth || state.elevation !== previousElevation)
+      redraw();
   });
   // Leave wheel scrolling to the document. The focused canvas supports +/- zoom.
   canvas.addEventListener("keydown", (e) => {
     if (e.key === "+" || e.key === "-") {
       e.preventDefault();
+      const previousDistance = state.distance;
       state.distance = Math.max(
         5.5,
         Math.min(12, state.distance + (e.key === "+" ? -0.3 : 0.3)),
       );
+      if (state.distance !== previousDistance) redraw();
     }
   });
   for (const type of ["input", "change", "click"])
     $("graphics-controls").addEventListener(type, redraw);
-  for (const type of ["pointermove", "keydown"])
-    canvas.addEventListener(type, redraw);
 }
 
 function sourceViewer() {

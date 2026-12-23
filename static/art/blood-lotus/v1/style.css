@@ -696,10 +696,12 @@ body:has(dialog[open]) {
     right: 20px;
     bottom: auto;
     width: auto;
+    padding: 19px;
+  }
+  #graphics-controls {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 0 24px;
-    padding: 19px;
   }
   .panel-heading {
     grid-column: 1/-1;
