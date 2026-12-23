@@ -16,6 +16,29 @@ This will provide you with a shell that has Python, Node.js, bun, and all the pr
 
 To preview an article photo and check its AVIF variants and PNG fallback without production access, see [Disposable staging for article photos](docs/local-photo-staging.md).
 
+### Running the tests offline
+
+From the repository root, prepare both uv environments while online:
+
+```bash
+export UV_PYTHON=3.13
+uv sync --locked
+uv sync --locked --script bin/sketchy
+```
+
+`bin/sketchy` is a standalone uv script. Syncing the Django project does not
+prepare its dependencies. Keep the same Python selection and uv cache
+(`UV_CACHE_DIR`, if set) when running the tests. If you clear the cache, repeat
+the setup before going offline.
+
+```bash
+UV_OFFLINE=1 uv run --locked pytest test_sketchy_cli.py
+UV_OFFLINE=1 uv run --locked pytest  # Full suite
+```
+
+The CLI tests invoke the real executable and use a local HTTP server. They do
+not need a live site or a Sketchy token.
+
 ## Deployment
 
 The default `Dockerfile` targets Single Server. It runs `bin/singleserver-entrypoint.sh`, expects persistent public media at `/storage/media` and private temporary sketch media at `/storage/sketchy-media`, and serves Gunicorn on `PORT` (default `8001`). See `docs/singleserver-deployment.md`.

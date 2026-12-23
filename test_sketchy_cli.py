@@ -37,6 +37,7 @@ def cli_env(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
             "PATH": os.pathsep.join((str(tool_bin), "/usr/bin", "/bin")),
             "SKETCHY_TOKEN": "deterministic-test-token",
             "UV_OFFLINE": "1",
+            "UV_LOCKED": "1",
             "NO_COLOR": "1",
             "COLUMNS": "240",
             "NO_PROXY": "127.0.0.1,localhost",
@@ -341,6 +342,7 @@ def test_skill_check_accepts_current_content_and_rejects_an_isolated_stale_copy(
     copied_executable.parent.mkdir(parents=True)
     copied_skill.parent.mkdir(parents=True)
     shutil.copy2(SKETCHY, copied_executable)
+    shutil.copy2(SKETCHY.with_suffix(".lock"), copied_executable.with_suffix(".lock"))
     copied_skill.write_bytes(SKILL.read_bytes() + b"\n# stale test copy\n")
 
     stale = run_sketchy(
