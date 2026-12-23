@@ -1,0 +1,379 @@
+// All moving geometry and palette values are computed in Blood, not JavaScript.
+priv const PI: f64 = 3.141592653589793
+priv const ROWS: u64 = 17
+priv const LOTUS_COLS: u64 = 9
+priv const LISI_COLS: u64 = 25
+priv const LOTUS_PETALS: u64 = 48
+priv const LOBES: u64 = 5
+// Corolla, calyx and stamens, then ovary/style, two stigma arms and stalk.
+priv const LISI_PARTS: u64 = LOBES * 3 + 4
+priv const POLLEN: u64 = 160
+priv const STRIDE: u64 = 10
+
+@derive(Copy)
+priv enum Palette { Neon, Blood, Moon, Jade }
+
+@derive(Copy)
+priv struct Color { priv r: f64, priv g: f64, priv b: f64 }
+
+@derive(Copy)
+priv struct Point { priv x: f64, priv y: f64, priv z: f64 }
+
+priv struct Vertex { priv p: Point, priv n: Point, priv color: Color, priv alpha: f64 }
+
+priv fn clamp(x: f64, lo: f64, hi: f64) -> f64 {
+    if x < lo { lo } else if x > hi { hi } else { x }
+}
+
+priv fn mix(a: f64, b: f64, t: f64) -> f64 { a + (b - a) * t }
+
+priv fn palette(id: u32) -> Palette {
+    match id { 1 => .Blood, 2 => .Moon, 3 => .Jade, _ => .Neon }
+}
+
+priv fn color(p: Palette, ring: u64, u: f64, edge: f64) -> Color {
+    let t = clamp(u * 0.76 + edge * 0.24, 0.0, 1.0)
+    let (base, tip) = match p {
+        .Neon => {
+            if ring % 2 == 0 {
+                (Color { r: 0.015, g: 0.12, b: 0.19 }, Color { r: 0.13, g: 1.0, b: 0.81 })
+            } else {
+                (Color { r: 0.10, g: 0.015, b: 0.21 }, Color { r: 0.91, g: 0.28, b: 1.0 })
+            }
+        }
+        .Blood => (Color { r: 0.17, g: 0.002, b: 0.018 }, Color { r: 1.0, g: 0.16, b: 0.27 })
+        .Moon => (Color { r: 0.13, g: 0.15, b: 0.29 }, Color { r: 0.86, g: 0.91, b: 1.0 })
+        .Jade => (Color { r: 0.01, g: 0.13, b: 0.12 }, Color { r: 0.56, g: 0.96, b: 0.53 })
+    }
+    Color { r: mix(base.r, tip.r, t), g: mix(base.g, tip.g, t), b: mix(base.b, tip.b, t) }
+}
+
+priv fn breath(time: f64) -> f64 { 0.5 + 0.5 * std.f64.sin(time * 0.72) }
+
+// Parametric cupped petals. Analytic tangents give smooth surface normals.
+priv fn petal(index: u64, u: f64, v: f64, time: f64, bloom: f64, theme: Palette) -> Vertex {
+    let ring = index / 12
+    let r = ring.to_f64()
+    let angle = (index % 12).to_f64() * PI / 6.0 + r * PI / 12.0 + time * 0.045
+    let (s, c) = std.f64.sin_cos(angle)
+    let opening = clamp(bloom, 0.0, 1.0) * (0.93 + 0.07 * breath(time - r * 0.36))
+    let spread = mix(0.12 + r * 0.015, 1.0 - r * 0.18, opening)
+    let length = 2.8 - r * 0.38
+    let width = (0.88 - r * 0.12) * (0.45 + 0.55 * opening)
+    let (su, cu) = std.f64.sin_cos(PI * u)
+    let radius = 0.10 + r * 0.015 + length * u * spread
+    let w = width * su * (1.0 - 0.24 * u)
+    let curl = mix(0.08, -0.48 + r * 0.28, opening)
+    let lift = length * (1.0 - spread) * 1.32
+    let ripple = 0.035 * std.f64.sin(time * 0.8 + angle * 2.0) * opening
+    let height = r * 0.055 + lift * u + curl * u * u * u + 0.40 * v * v * su + ripple * su
+    let dr = length * spread
+    let dw = width * (PI * cu * (1.0 - 0.24 * u) - 0.24 * su)
+    let dy = lift + 3.0 * curl * u * u + (0.40 * v * v + ripple) * PI * cu
+    let dv = 0.80 * v * su
+    let tangent_u = Point { x: c * dr - s * dw * v, y: dy, z: s * dr + c * dw * v }
+    let tangent_v = Point { x: -s * w, y: dv, z: c * w }
+    Vertex {
+        p: Point { x: c * radius - s * w * v, y: height, z: s * radius + c * w * v }
+        n: surface_normal(tangent_u, tangent_v, Point { x: -c * 0.6, y: 0.8, z: -s * 0.6 })
+        color: color(theme, ring, u, v * v)
+        alpha: 1.0
+    }
+}
+
+priv fn surface_normal(tangent_u: Point, tangent_v: Point, fallback: Point) -> Point {
+    let nx = tangent_v.y * tangent_u.z - tangent_v.z * tangent_u.y
+    let ny = tangent_v.z * tangent_u.x - tangent_v.x * tangent_u.z
+    let nz = tangent_v.x * tangent_u.y - tangent_v.y * tangent_u.x
+    let norm = std.f64.sqrt(nx * nx + ny * ny + nz * nz)
+    if norm > 0.000001 {
+        Point { x: nx / norm, y: ny / norm, z: nz / norm }
+    } else { fallback }
+}
+
+priv fn tint(a: Color, b: Color, t: f64) -> Color {
+    Color { r: mix(a.r, b.r, t), g: mix(a.g, b.g, t), b: mix(a.b, b.b, t) }
+}
+
+priv fn polar(angle: f64, radius: f64, height: f64) -> Point {
+    let (s, c) = std.f64.sin_cos(angle)
+    Point { x: c * radius, y: height, z: s * radius }
+}
+
+// Single Eustoma: the bottom three bands of adjacent lobes share a tube.
+// Above the throat, one edge tucks under its neighbour as the bud unwinds.
+priv fn corolla(angle: f64, u: f64, v: f64, opening: f64, phase: f64, theme: Palette) -> (Point, Color) {
+    let sector = PI / LOBES.to_f64()
+    let tube = clamp(u * 16.0 / 3.0, 0.0, 1.0)
+    let t = clamp((u * 16.0 - 3.0) / 13.0, 0.0, 1.0)
+    let edge = v * v
+    let tip = t * t * t
+    let reach = t - tip * edge * edge * mix(0.06, 0.34, opening)
+    let fold = std.f64.sin(10.0 * v + 2.0 * t + phase)
+    let frill = 0.065 * fold + 0.034 * std.f64.sin(21.0 * v - phase + t)
+    let twist = mix(1.38, 0.16, opening) * reach
+    let arc = sector + 0.25 * std.f64.sin(2.35 * t)
+    let bud = 0.43 * std.f64.sin(PI * reach) - 0.37 * reach
+    let flare = 2.38 * reach * (0.34 + 0.66 * reach)
+    let radius = 0.16 + 0.26 * tube + mix(bud, flare, opening)
+        + t * (0.045 * fold - 0.11 * v) * (1.0 - 0.8 * tip * (1.0 - opening))
+    let lift = reach * (2.4 - 0.97 * reach) - 0.40 * tip * t * t
+    let height = -0.30 + 0.48 * tube + mix(2.62 * reach, lift, opening)
+        + opening * (tip * frill + t * (0.18 * v + 0.12 * edge + 0.065 * std.f64.sin(phase)))
+    let p = polar(angle + twist + arc * v, radius, height)
+    let pigment = match theme {
+        .Neon => tint(Color { r: 0.21, g: 0.035, b: 0.44 }, Color { r: 0.82, g: 0.60, b: 1.0 }, t)
+        _ => color(theme, 1, t, edge)
+    }
+    let throat = Color { r: 0.055, g: 0.012, b: 0.11 }
+    let wash = clamp((t - 0.06 + 0.025 * fold) * 2.6, 0.0, 1.0)
+    let rim = match theme {
+        .Neon => Color { r: 0.48, g: 1.0, b: 0.92 }
+        _ => color(theme, 1, 1.0, 1.0)
+    }
+    (p, tint(tint(throat, pigment, wash), rim, 0.68 * tip * tip * tip))
+}
+
+// The calyx stays outside the tube; its five tapered teeth part with the bud.
+priv fn sepal(angle: f64, u: f64, v: f64, opening: f64) -> (Point, Color) {
+    let arch = std.f64.sin(PI * u)
+    let radius = 0.13 + 0.42 * arch + u * (0.68 + 0.62 * opening) - 0.045 * v * v * arch
+    let height = -0.36 + u * (1.73 - 1.18 * opening) + 0.10 * arch
+    let p = polar(angle + PI / 5.0 + v * (0.68 - 0.67 * u), radius, height)
+    let green = tint(Color { r: 0.018, g: 0.11, b: 0.10 }, Color { r: 0.34, g: 0.68, b: 0.37 }, u)
+    (p, green)
+}
+
+// A circular cross-section swept along a filament, style, stigma arm or stalk.
+@derive(Copy)
+priv struct Section { priv center: Point, priv width: f64, priv pigment: Color }
+
+priv fn section(part: u64, angle: f64, u: f64, opening: f64) -> Section {
+    let ivory = Color { r: 0.98, g: 0.91, b: 0.66 }
+    let green = Color { r: 0.16, g: 0.40, b: 0.22 }
+    if part < 15 {
+        let a = clamp((u - 0.68) / 0.32, 0.0, 1.0)
+        let radius = 0.20 + u * (0.09 + opening * 0.21)
+        let height = 0.04 + u * (1.12 + 0.065 * std.f64.sin(angle * 3.0))
+        Section {
+            center: polar(angle, radius, height)
+            width: 0.024 * (1.0 - a) + 0.081 * std.f64.sin(PI * a) + 0.003
+            pigment: tint(ivory, Color { r: 1.0, g: 0.58, b: 0.055 }, clamp(a * 6.0, 0.0, 1.0))
+        }
+    } else if part == 15 {
+        let ovary = std.f64.sin(PI * clamp(u * 1.9, 0.0, 1.0))
+        Section {
+            center: polar(angle, 0.0, -0.29 + 1.46 * u)
+            width: 0.048 + 0.14 * ovary
+            pigment: tint(green, ivory, u)
+        }
+    } else if part < 18 {
+        let direction = if part == 16 { 0.0 } else { PI }
+        Section {
+            center: polar(angle + direction, 0.165 * u, 1.16 + 0.18 * u - 0.06 * u * u)
+            width: 0.035 * (1.0 - u) + 0.055 * std.f64.sin(PI * u) + 0.002
+            pigment: ivory
+        }
+    } else {
+        Section {
+            center: polar(angle, 0.0, -0.64 + 0.37 * u)
+            width: 0.065 + 0.12 * u * u
+            pigment: green
+        }
+    }
+}
+
+// One caller-owned buffer: no per-frame vectors, strings, or heap allocations.
+priv fn put(mut out: [f32], index: u64, vertex: Vertex) {
+    let i = index * STRIDE
+    out[i] = vertex.p.x.to_f32()
+    out[i + 1] = vertex.p.y.to_f32()
+    out[i + 2] = vertex.p.z.to_f32()
+    out[i + 3] = vertex.n.x.to_f32()
+    out[i + 4] = vertex.n.y.to_f32()
+    out[i + 5] = vertex.n.z.to_f32()
+    out[i + 6] = vertex.color.r.to_f32()
+    out[i + 7] = vertex.color.g.to_f32()
+    out[i + 8] = vertex.color.b.to_f32()
+    out[i + 9] = vertex.alpha.to_f32()
+}
+
+priv fn delta(out: [f32], a: u64, b: u64) -> Point {
+    let i = a * STRIDE
+    let j = b * STRIDE
+    Point {
+        x: (out[i] - out[j]).to_f64()
+        y: (out[i + 1] - out[j + 1]).to_f64()
+        z: (out[i + 2] - out[j + 2]).to_f64()
+    }
+}
+
+// Differentiate the sampled folds in place rather than evaluating them again.
+priv fn shade_sheet(mut out: [f32], base: u64) {
+    for row in 0..ROWS {
+        for col in 0..LISI_COLS {
+            let at = base + row * LISI_COLS + col
+            let top = if row + 1 < ROWS { at + LISI_COLS } else { at }
+            let bottom = if row > 0 { at - LISI_COLS } else { at }
+            let right = if col + 1 < LISI_COLS { at + 1 } else { at }
+            let left = if col > 0 { at - 1 } else { at }
+            let n = surface_normal(delta(out, top, bottom), delta(out, right, left), Point { x: 0.0, y: 1.0, z: 0.0 })
+            let offset = at * STRIDE
+            out[offset + 3] = n.x.to_f32()
+            out[offset + 4] = n.y.to_f32()
+            out[offset + 5] = n.z.to_f32()
+        }
+    }
+}
+
+priv fn lisianthus(mut out: [f32], time: f64, bloom: f64, theme: Palette) {
+    let spin = time * 0.045
+    let opening = clamp(bloom, 0.0, 1.0)
+    for i in 0..LISI_PARTS {
+        let base = i * ROWS * LISI_COLS
+        let spoke = (i % LOBES).to_f64() * (2.0 * PI / LOBES.to_f64())
+        let angle = spin + spoke
+        let phase = spoke * 2.0 + time * 0.68
+        let flex = opening * (0.91 + 0.07 * breath(time) + 0.02 * std.f64.sin(phase))
+        for row in 0..ROWS {
+            let u = row.to_f64() / (ROWS - 1).to_f64()
+            let start = base + row * LISI_COLS
+            if i < LOBES * 2 {
+                for col in 0..LISI_COLS {
+                    let v = col.to_f64() / (LISI_COLS - 1).to_f64() * 2.0 - 1.0
+                    let (p, pigment) = if i < LOBES {
+                        corolla(angle, u, v, flex, phase, theme)
+                    } else { sepal(angle, u, v, flex) }
+                    put(mut out, start + col, Vertex {
+                        p: p
+                        n: Point { x: 0.0, y: 1.0, z: 0.0 }
+                        color: pigment
+                        alpha: 1.0
+                    })
+                }
+            } else {
+                let axis = if i < LOBES * 3 { angle } else { spin }
+                let disk = section(i, axis, u, opening)
+                for col in 0..LISI_COLS {
+                    let n = polar(2.0 * PI * col.to_f64() / (LISI_COLS - 1).to_f64(), 1.0, 0.0)
+                    put(mut out, start + col, Vertex {
+                        p: Point { x: disk.center.x + n.x * disk.width, y: disk.center.y, z: disk.center.z + n.z * disk.width }
+                        n: n
+                        color: disk.pigment
+                        alpha: 1.0
+                    })
+                }
+            }
+        }
+        if i < LOBES * 2 { shade_sheet(mut out, base) }
+    }
+}
+
+@export("lotus_petal_count")
+pub fn petal_count(flower: u32) -> u32 {
+    if flower == 1 { LOBES.to_u32() } else { LOTUS_PETALS.to_u32() }
+}
+
+@export("lotus_rows")
+pub fn rows() -> u32 { ROWS.to_u32() }
+
+@export("lotus_columns")
+pub fn columns(flower: u32) -> u32 {
+    if flower == 1 { LISI_COLS.to_u32() } else { LOTUS_COLS.to_u32() }
+}
+
+@export("lotus_vertex_count")
+pub fn vertex_count(flower: u32) -> u32 { surface_count(flower) + POLLEN.to_u32() }
+
+@export("lotus_surface_count")
+pub fn surface_count(flower: u32) -> u32 {
+    let parts = if flower == 1 { LISI_PARTS } else { LOTUS_PETALS }
+    (parts * ROWS).to_u32() * columns(flower)
+}
+
+@export("lotus_stride")
+pub fn stride() -> u32 { STRIDE.to_u32() }
+
+@export("lotus_breath")
+pub fn breathing(time: f64) -> f64 { breath(time) }
+
+priv fn lotus(mut out: [f32], time: f64, bloom: f64, theme: Palette) {
+    for i in 0..LOTUS_PETALS {
+        for row in 0..ROWS {
+            let u = row.to_f64() / (ROWS - 1).to_f64()
+            for col in 0..LOTUS_COLS {
+                let v = col.to_f64() / (LOTUS_COLS - 1).to_f64() * 2.0 - 1.0
+                put(mut out, i * ROWS * LOTUS_COLS + row * LOTUS_COLS + col, petal(i, u, v, time, bloom, theme))
+            }
+        }
+    }
+}
+
+// A checked C-ABI boundary, lowered directly to a WebAssembly export.
+@export("lotus_frame")
+pub fn frame(time: f64, bloom: f64, theme_id: u32, flower: u32, mut out: [f32]) -> u32 {
+    let surface = surface_count(flower).to_u64()
+    if out.len() < (surface + POLLEN) * STRIDE { return 0 }
+    let theme = palette(theme_id)
+    if flower == 1 {
+        lisianthus(mut out, time, bloom, theme)
+    } else {
+        lotus(mut out, time, bloom, theme)
+    }
+    for i in 0..POLLEN {
+        let k = i.to_f64()
+        let phase = k * 2.399963229728653
+        let a = phase + time * (0.045 + (i % 7).to_f64() * 0.006)
+        let (s, c) = std.f64.sin_cos(a)
+        let radius = 0.7 + (i % 23).to_f64() * 0.13
+        let cycle = time * 0.045 + k * 0.0618
+        let rise = cycle - std.f64.floor(cycle)
+        put(mut out, surface + i, Vertex {
+            p: Point { x: c * radius, y: -0.25 + rise * 3.8, z: s * radius }
+            n: Point { x: 0.0, y: 1.0, z: 0.0 }
+            color: color(theme, i % 4, 0.9, 0.5)
+            alpha: std.f64.sin(rise * PI) * (0.25 + 0.55 * breath(time + phase))
+        })
+    }
+    vertex_count(flower)
+}
+
+pub fn main() -> u8 { 0 }
+
+test "breathing stays bounded" (seed: u64, mut random: std.Tape) {
+    let t = random.pick(100000).to_f64() / 100.0
+    let b = breath(t)
+    assert b >= 0.0 && b <= 1.0
+}
+
+@budget(max_heap_allocs: 0)
+priv fn check_silhouettes() {
+    let closed = petal(0, 1.0, 0.0, 0.0, 0.0, .Neon)
+    let open = petal(0, 1.0, 0.0, 0.0, 1.0, .Neon)
+    assert closed.p.y > open.p.y + 1.0
+    assert open.p.x > closed.p.x + 1.0
+    let (bud, _) = corolla(0.0, 1.0, 0.0, 0.0, 0.0, .Neon)
+    let (cup, _) = corolla(0.0, 1.0, 0.0, 1.0, 0.0, .Neon)
+    assert bud.y > cup.y + 1.0
+    assert cup.x > bud.x + 1.0
+}
+
+test "closed and open petals have distinct silhouettes" {
+    check_silhouettes()
+}
+
+test "palette endpoints distinguish neon from blood" {
+    let neon = color(.Neon, 0, 1.0, 1.0)
+    let red = color(.Blood, 0, 1.0, 1.0)
+    assert neon.g > neon.r
+    assert red.r > red.g * 4.0
+}
+
+test "opening is clamped at the public boundary" {
+    let a = petal(0, 0.5, 0.5, 0.0, -1.0, .Moon)
+    let b = petal(0, 0.5, 0.5, 0.0, 0.0, .Moon)
+    assert a.p.x == b.p.x && a.p.y == b.p.y
+    let c = petal(0, 0.5, 0.5, 0.0, 2.0, .Jade)
+    let d = petal(0, 0.5, 0.5, 0.0, 1.0, .Jade)
+    assert c.p.x == d.p.x && c.p.y == d.p.y
+}
