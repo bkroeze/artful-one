@@ -313,21 +313,36 @@ class TestBlog:
         assert tag.tag == "tag-with-hyphen"
 
     def test_draft_items_not_displayed(self, client):
-        draft_entry = EntryFactory(is_draft=True, title="draftentry")
-        draft_blogmark = BlogmarkFactory(is_draft=True, link_title="draftblogmark")
-        draft_quotation = QuotationFactory(is_draft=True, source="draftquotation")
-        draft_note = NoteFactory(is_draft=True, body="draftnote")
+        # All four content types share the dated detail route.
+        draft_entry = EntryFactory(
+            is_draft=True, slug="draft-entry", title="draftentry"
+        )
+        draft_blogmark = BlogmarkFactory(
+            is_draft=True, slug="draft-blogmark", link_title="draftblogmark"
+        )
+        draft_quotation = QuotationFactory(
+            is_draft=True, slug="draft-quotation", source="draftquotation"
+        )
+        draft_note = NoteFactory(is_draft=True, slug="draft-note", body="draftnote")
         random_slug = slugify(f"testing-{uuid.uuid4()}")
         testing = Tag.objects.get_or_create(tag=random_slug)[0]
 
-        live_entry = EntryFactory(title="publishedentry", created=draft_entry.created)
+        live_entry = EntryFactory(
+            slug="published-entry", title="publishedentry", created=draft_entry.created
+        )
         live_blogmark = BlogmarkFactory(
-            link_title="publishedblogmark", created=draft_blogmark.created
+            slug="published-blogmark",
+            link_title="publishedblogmark",
+            created=draft_blogmark.created,
         )
         live_quotation = QuotationFactory(
-            source="publishedquotation", created=draft_quotation.created
+            slug="published-quotation",
+            source="publishedquotation",
+            created=draft_quotation.created,
         )
-        live_note = NoteFactory(body="publishednote", created=draft_note.created)
+        live_note = NoteFactory(
+            slug="published-note", body="publishednote", created=draft_note.created
+        )
 
         for obj in (
             draft_entry,
@@ -378,24 +393,28 @@ class TestBlog:
         draft_warning_fragment = "This is a draft post"
 
         for obj in (draft_entry, draft_blogmark, draft_quotation, draft_note):
-            response2 = client.get(obj.get_absolute_url())
-            content = response2.content.decode()
+            detail_path = obj.get_absolute_url()
+            draft_response = client.get(detail_path)
+            assert draft_response.status_code == 200
+            assert draft_response.context["item"] == obj
+            content = draft_response.content.decode()
             assert robots_fragment in content
             assert draft_warning_fragment in content
             assert (
-                response2.headers["cache-control"]
+                draft_response.headers["cache-control"]
                 == "private, no-cache, no-store, must-revalidate"
             )
 
-            # Publish it
             obj.is_draft = False
             obj.save()
 
-            response3 = client.get(obj.get_absolute_url())
-            content = response3.content.decode()
+            published_response = client.get(detail_path)
+            assert published_response.status_code == 200
+            assert published_response.context["item"] == obj
+            content = published_response.content.decode()
             assert robots_fragment not in content
             assert draft_warning_fragment not in content
-            assert "cache-control" not in response3.headers
+            assert "cache-control" not in published_response.headers
 
         counts2 = json.loads(client.get(f"/tags-autocomplete/?q={random_slug}").content)
         assert counts2["tags"][0] == {
