@@ -5,11 +5,19 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#050609" />
-    <meta
-      name="description"
-      content="A living lotus and lisianthus, grown from Blood. An interactive WebAssembly experiment in geometry, light, and motion."
-    />
-    <title>Lotus — grown from Blood</title>
+    {% static 'art/blood-lotus/v1/preview.jpg' as preview %}
+    {% with title="Lotus — grown from Blood" description="A living lotus and lisianthus, grown from Blood. An interactive WebAssembly experiment in geometry, light, and motion." %}
+    <title>{{ title }}</title>
+    <meta name="description" content="{{ description }}" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="{{ title }}" />
+    <meta name="twitter:description" content="{{ description }}" />
+    <meta name="twitter:image" content="https://artful.one{{ preview }}" />
+    <meta property="og:title" content="{{ title }}" />
+    <meta property="og:description" content="{{ description }}" />
+    <meta property="og:image" content="https://artful.one{{ preview }}" />
+    <meta property="og:url" content="https://artful.one{{ animation.get_absolute_url }}" />
+    {% endwith %}
     <link rel="stylesheet" href="{% static 'art/blood-lotus/v1/style.css' %}" />
     <script type="module" src="{% static 'art/blood-lotus/v1/app.js' %}"></script>
   </head>
